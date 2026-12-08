@@ -39,7 +39,7 @@ def vapid(endpoint, priv, sujet):
 
 
 def appel(url, donnees=None, entetes=None, methode="GET"):
-    req = urllib.request.Request(url, data=donnees, headers=entetes or {}, method=methode)
+    req = urllib.request.Request(url, data=donnees, headers={"User-Agent": "Mozilla/5.0 (compatible; suivi-gan-push/1.0)", **(entetes or {})}, method=methode)
     with urllib.request.urlopen(req, timeout=25) as r:
         return r.status, r.read()
 
@@ -62,10 +62,18 @@ def main():
     dernier = json.load(open("push_etat.json")).get("gan", 0) if os.path.exists("push_etat.json") else 0
     if gan <= dernier: print("Rien à envoyer."); return
     touchees = {c for c, l in data["corrections"].items() if any(e["gan"] == gan for e in l)}
-    priv = ec.derive_private_key(int.from_bytes(b64d(cle), "big"), ec.SECP256R1())
+    try: priv = ec.derive_private_key(int.from_bytes(b64d(cle), "big"), ec.SECP256R1())
+    except Exception: sys.exit("ÉCHEC : le secret VAPID_PRIVATE est illisible (recopie-le sans espace ni retour à la ligne).")
     sujet = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "suivi-gan")
-    _, brut = appel(api + "/abonnes", entetes={"Authorization": "Bearer " + jeton})
-    abonnes = json.loads(brut); ok = ko = 0; purge = []
+    try:
+        _, brut = appel(api + "/abonnes", entetes={"Authorization": "Bearer " + jeton}); abonnes = json.loads(brut)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"ÉCHEC : le service Cloudflare répond HTTP {e.code} " + {401: "(ADMIN_TOKEN différent entre GitHub et Cloudflare)", 403: "(accès refusé par Cloudflare avant d'atteindre le service)", 404: "(adresse PUSH_API incorrecte)", 500: "(stockage ABONNES non relié ou mal nommé)"}.get(e.code, ""))
+    except urllib.error.URLError as e:
+        sys.exit(f"ÉCHEC : service injoignable ({e.reason}) : vérifie la variable PUSH_API.")
+    except ValueError:
+        sys.exit("ÉCHEC : réponse inattendue du service : vérifie la variable PUSH_API.")
+    ok = ko = 0; purge = []
     for a in abonnes:
         cartes = sorted({c for c in a.get("cartes", []) if RE_CARTE.match(str(c))} & touchees)
         if not cartes: continue
