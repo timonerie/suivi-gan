@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B2545">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gZ2WGOh1NucX5QGBmcfveFm9vlYemue3Gqrnv7jgWFo='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-deAMzCMyQbxMq2QICrk4JUcX+6MCxHkwxIk8AJ4SIic='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -91,6 +91,8 @@ label{display:block;font-size:.8rem;font-weight:600;color:var(--tx2);margin-bott
 .tab th{background:#F1F5F9;color:#334155;font-weight:700;text-align:left;padding:9px 10px;border-bottom:1px solid var(--border)}
 .tab td{padding:6px 10px;border-bottom:1px solid var(--border)}
 .tab input{height:34px;padding:0 8px;font-size:.84rem}
+.dc{display:flex;gap:4px;align-items:center}.dc input{min-width:78px}
+.dn{border:1px solid #CBD5E1;background:#fff;border-radius:8px;height:34px;width:36px;cursor:pointer;flex:none}
 .badge{display:inline-block;font-size:.8rem;font-weight:700;border-radius:999px;padding:4px 14px;background:var(--wa-bg);color:var(--wa-t);border:1px solid var(--wa-b);font-family:inherit}
 button.badge{cursor:pointer}
 .sr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid var(--border)}.sr:first-child{border-top:0}
@@ -102,7 +104,7 @@ button.badge{cursor:pointer}
 .ovb{background:#fff;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0))}
 .ovb p{margin:0 0 8px;font-weight:700}.ovb .g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 @media(max-width:520px){.rcp{grid-template-columns:1fr 1fr}.rcp .btn{grid-column:1/-1}}
-@media print{header,nav,.noprint,.ban{display:none!important}body{background:#fff}.card{border:0;box-shadow:none}.tab th,.tab td{border:1px solid #000}}
+@media print{header,nav,.noprint,.ban{display:none!important}body{background:#fff}.card{border:0;box-shadow:none}.tab th,.tab td{border:1px solid #000;padding:4px 5px}.tab{min-width:0!important;font-size:.72rem}.tw{overflow:visible}.tab input{border:0!important;background:transparent!important;padding:0!important;height:auto!important;color:#000!important;font:inherit!important;box-shadow:none!important}.dc{display:block}}
 </style>
 </head>
 <body>
@@ -213,7 +215,7 @@ function vueFiche() {
     <tr><th>Chemise</th><th>Carte</th><th>Avis</th><th>Correction</th><th>Date</th><th>Correcteur</th><th>Vérificateur</th><th>Observations</th></tr>`;
   h += L.length ? L.map(r => { const k = n + "|" + r.c.carte + "|" + r.e.corr;
     return `<tr><td>${esc(r.c.chemise)}</td><td><b>${r.c.carte}</b></td><td>${r.avis}</td><td>${r.e.corr}${r.e.g ? "G" : ""}</td>
-      <td>${r.fait ? dm(r.f.date) : r.c.a_jour_au >= n ? "fait" : ""}</td><td>${inp(k + "|c", r.fait ? (r.f.par || S.nom) : "")}</td>
+      <td><div class="dc">${inp(k + "|d", r.fait ? dm(r.f.date) : r.c.a_jour_au >= n ? "fait" : "")}<button class="dn noprint" data-dnow="${k}|d" aria-label="Date du jour">📅</button></div></td><td>${inp(k + "|c", r.fait ? (r.f.par || S.nom) : "")}</td>
       <td>${inp(k + "|v", r.fait ? S.verif : "")}</td><td>${inp(k + "|o")}</td></tr>`; }).join("")
     : `<tr><td colspan="8" style="text-align:center;padding:18px"><span class="badge">NÉANT</span></td></tr>`;
   h += `</table></div></div><div class="card">`;
@@ -249,6 +251,7 @@ function vueCartes() {
   h += `</div><div class="card pad"><h2>Notifications &amp; réinitialisation</h2><p class="sub">Tes cartes restent stockées sur cet appareil.${CFG.API ? " Si tu actives les alertes, leurs numéros (sans nom) sont transmis au service d’envoi." : ""}</p>
     <p class="msg ${act ? "ok" : ""}">${act ? "Notifications actives ✓ " + (CFG.API ? "(alertes même appli fermée)" : "(à l’ouverture de l’appli)") : "Notifications désactivées."}</p>
     ${act ? "" : `<button class="btn" style="margin-top:10px" data-notif>Activer les notifications</button>`}
+    ${"Notification" in window ? `<button class="btn sec" style="margin-top:10px" data-nreset>Réinitialiser les notifications</button>` : ""}
     <button class="btn dg" style="margin-top:10px" data-rst>Effacer mes cartes et mes validations</button></div>`;
   return h;
 }
@@ -339,9 +342,15 @@ async function notifLocale() {
     await reg.showNotification("Suivi des corrections GAN — " + lib(D.gan), { body: nv.length ? "À corriger : " + nv.join(", ") : "Tout est à jour", icon: "icon-192.png", badge: "icon-192.png", data: { url: "./" } });
     S.notifGan = D.gan; sauver(); } catch (e) {}
 }
+async function resetNotifs() {   // supprime l’abonnement de cet appareil, puis permet de le recréer proprement
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { if (CFG.API) await fetch(CFG.API + "/desabonner", { method: "POST", body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe(); } } catch (e) {}
+  S.notif = false; S.notifGan = 0; sauver(); afficher();
+  alert("Notifications réinitialisées. Appuie maintenant sur « Activer les notifications ».");
+}
 async function activerNotifs() {
   if (!("Notification" in window)) return alert("Ce navigateur ne gère pas les notifications. Sur iPhone, ajoute d’abord l’appli à l’écran d’accueil.");
-  if (await Notification.requestPermission() !== "granted") return alert("Notifications refusées : autorise-les dans les réglages du navigateur.");
+  if (await Notification.requestPermission() !== "granted") return alert("Notifications bloquées : touche le cadenas à côté de l’adresse (ou l’icône de l’appli > Infos), ouvre Autorisations ou Notifications, puis choisis Autoriser.");
   S.notif = true; S.notifGan = 0; sauver();
   if (CFG.API && CFG.VAPID && "PushManager" in window) { try { const reg = await navigator.serviceWorker.ready;
     await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CFG.VAPID) }); await synchro(); } catch (e) {} }
@@ -349,19 +358,21 @@ async function activerNotifs() {
 }
 
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go]"); if (!t) return;
+  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go],[data-nreset],[data-dnow]"); if (!t) return;
   const d = t.dataset, v = id => $(id).value.trim();
   if (d.print !== undefined) return window.print();
   if (d.scan !== undefined) return scanner();
   if (d.fin !== undefined) return fin();
   if (d.photo !== undefined) return $("pf").click();
   if (d.notif !== undefined) return activerNotifs();
+  if (d.nreset !== undefined) return resetNotifs();
   if (d.o !== undefined) { $("c" + d.o).classList.toggle("open"); return; }
   if (d.rc !== undefined) { const p = $("rcp-" + d.rc); p.hidden = !p.hidden; return; }
   if (d.p) { const c = (NV || D.gan) + +d.p; if (c <= D.gan && c % 100 >= 1 && c % 100 <= 52 && Math.floor(c / 100) === Math.floor(D.gan / 100)) NV = c === D.gan ? 0 : c; }
   if (d.n) S.neant[d.n] = !S.neant[d.n];
   if (d.f) S.faites[d.f] = { gan: D.gan, date: new Date().toISOString().slice(0, 10), par: S.nom };
   if (d.u) delete S.faites[d.u];
+  if (d.dnow) { const j = new Date(); S.champs[d.dnow] = pad(j.getDate()) + "/" + pad(j.getMonth() + 1); }
   if (d.x !== undefined) S.bann = D.gan;
   if (d.go !== undefined) { S.bann = D.gan; V = "suivi"; }
   if (d.add !== undefined) {
@@ -377,12 +388,13 @@ document.addEventListener("click", ev => {
     S = { cartes: [], faites: {}, nom: "", verif: "", neant: {}, champs: {}, notif: S.notif, notifGan: 0, bann: 0, ajg: 0 }; synchro(); }
   sauver(); afficher();
 });
-document.addEventListener("change", ev => {
+const maj = ev => {   // enregistre chaque saisie au fil de la frappe (et à la sortie du champ)
   const t = ev.target;
-  if (t.id === "pf") return photo(t.files[0]);
-  if (t.id === "nom") S.nom = t.value; else if (t.id === "ver") S.verif = t.value; else if (t.dataset.k) S.champs[t.dataset.k] = t.value; else return;
+  if (t.id === "pf") { if (ev.type === "change") photo(t.files[0]); return; }
+  if (t.id === "nom") S.nom = t.value; else if (t.id === "ver") S.verif = t.value; else if (t.dataset && t.dataset.k) S.champs[t.dataset.k] = t.value; else return;
   sauver();
-});
+};
+document.addEventListener("change", maj); document.addEventListener("input", maj);
 ["suivi", "fiche", "cartes"].forEach(v => $("t-" + v).onclick = () => { V = v; afficher(); });
 
 charger();

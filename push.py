@@ -58,9 +58,10 @@ def main():
     api, jeton, cle = (os.environ.get(k, "").strip() for k in ("PUSH_API", "ADMIN_TOKEN", "VAPID_PRIVATE"))
     if not (api and jeton and cle): print("Alertes en arrière-plan non configurées."); return
     api = api.rstrip("/")
+    test = os.environ.get("PUSH_TEST", "").strip().lower() == "true"
     data = json.load(open("corrections.json")); gan = int(data["gan"])
     dernier = json.load(open("push_etat.json")).get("gan", 0) if os.path.exists("push_etat.json") else 0
-    if gan <= dernier: print("Rien à envoyer."); return
+    if gan <= dernier and not test: print("Rien à envoyer."); return
     touchees = {c for c, l in data["corrections"].items() if any(e["gan"] == gan for e in l)}
     try: priv = ec.derive_private_key(int.from_bytes(b64d(cle), "big"), ec.SECP256R1())
     except Exception: sys.exit("ÉCHEC : le secret VAPID_PRIVATE est illisible (recopie-le sans espace ni retour à la ligne).")
@@ -75,6 +76,14 @@ def main():
         sys.exit("ÉCHEC : réponse inattendue du service : vérifie la variable PUSH_API.")
     ok = ko = 0; purge = []
     for a in abonnes:
+        if test:
+            msg = {"title": "Suivi des corrections GAN — test", "body": "Les alertes en arrière-plan fonctionnent ✓", "url": "./", "tag": "test"}
+            try: envoyer(a, msg, priv, sujet); ok += 1
+            except urllib.error.HTTPError as e:
+                ko += 1
+                if e.code in (404, 410): purge.append(a["id"])
+            except Exception: ko += 1
+            continue
         cartes = sorted({c for c in a.get("cartes", []) if RE_CARTE.match(str(c))} & touchees)
         if not cartes: continue
         liste = ", ".join(cartes[:12]) + (f" (+{len(cartes) - 12})" if len(cartes) > 12 else "")
@@ -86,6 +95,7 @@ def main():
             if e.code in (404, 410): purge.append(a["id"])
         except Exception: ko += 1
     if purge: appel(api + "/purger", json.dumps({"ids": purge}).encode(), {"Authorization": "Bearer " + jeton, "Content-Type": "application/json"}, "POST")
+    if test: print(f"TEST : {ok} alerte(s) de test envoyée(s) sur {len(abonnes)} abonné(s), {ko} échec(s), {len(purge)} expiré(s) retiré(s)."); return
     json.dump({"gan": gan}, open("push_etat.json", "w"))
     print(f"GAN {gan} : {ok} alerte(s) envoyée(s), {ko} échec(s), {len(purge)} abonnement(s) expiré(s) retiré(s).")
 
