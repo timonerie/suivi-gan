@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "30 6 * * *"
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: "Envoyer une alerte de TEST à tous les abonnés (appli fermée)"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -29,10 +34,12 @@ jobs:
           PUSH_API: ${{ vars.PUSH_API }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          PUSH_TEST: ${{ inputs.test_push }}
         run: python push.py
       - name: Publier les données
         run: |
           git config user.name "suivi-gan"
           git config user.email "suivi-gan@users.noreply.github.com"
-          git add etat.json corrections.json; git add push_etat.json 2>/dev/null || true
+          git add etat.json corrections.json
+          if [ -f push_etat.json ]; then git add push_etat.json; fi
           git diff --cached --quiet || (git commit -m "Scan GAN" && git push)
