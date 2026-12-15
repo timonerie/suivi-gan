@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B2545">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-bVp9uMSPHTw2rRwBH+nGxQWZVDMHxhx8MRuaCfnPcPE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-0H8opG5SXDNLXjGCWCykUqtDJ8Pp8Xd6U8jTyYvpjao='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -252,7 +252,7 @@ function vueCartes() {
     <p class="msg ${act ? "ok" : ""}">${act ? "Notifications actives ✓ " + (CFG.API ? "(alertes même appli fermée)" : "(à l’ouverture de l’appli)") : "Notifications désactivées."}</p>
     ${CFG.API && S.notif ? `<p class="msg ${S.sync && S.sync.ok ? "ok" : S.sync ? "ko" : ""}">Abonnement au service d’alertes : ${S.sync ? (S.sync.ok ? "enregistré ✓ (" + new Date(S.sync.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) + ")" : "ÉCHEC : " + esc(S.sync.msg)) : "pas encore vérifié"}</p><button class="btn sec sm" data-resync>Renvoyer mon abonnement</button>` : ""}
     ${act ? "" : `<button class="btn" style="margin-top:10px" data-notif>Activer les notifications</button>`}
-    ${"Notification" in window ? `<button class="btn sec" style="margin-top:10px" data-nreset>Réinitialiser les notifications</button>` : ""}
+    ${"Notification" in window ? `<button class="btn sec" style="margin-top:10px" data-nreset>Réinitialiser les notifications</button><button class="btn sec" style="margin-top:10px" data-ltest>Tester l’affichage sur cet appareil</button><p class="msg" id="ntm"></p>` : ""}
     <button class="btn dg" style="margin-top:10px" data-rst>Effacer mes cartes et mes validations</button></div>`;
   return h;
 }
@@ -348,6 +348,15 @@ async function notifLocale() {
     await reg.showNotification("Suivi des corrections GAN — " + lib(D.gan), { body: nv.length ? "À corriger : " + nv.join(", ") : "Tout est à jour", icon: "icon-192.png", badge: "icon-192.png", data: { url: "./" } });
     S.notifGan = D.gan; sauver(); } catch (e) {}
 }
+async function testLocal() {   // affiche une notification sans passer par le serveur : sépare « l’appareil » de « l’envoi »
+  const m = $("ntm"); if (!m) return;
+  try {
+    if (Notification.permission !== "granted") { m.className = "msg ko"; m.textContent = "Notifications non autorisées sur cet appareil : touche « Activer les notifications »."; return; }
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification("Suivi des corrections GAN — test local", { body: "Si tu lis ceci, l’affichage fonctionne sur cet appareil ✓", icon: "icon-192.png", badge: "icon-192.png", tag: "test-local", renotify: true, data: { url: "./" } });
+    m.className = "msg ok"; m.textContent = "Notification envoyée à l’appareil : regarde le haut de l’écran. Si rien n’apparaît, le blocage vient des réglages de l’appareil.";
+  } catch (e) { m.className = "msg ko"; m.textContent = "Échec : " + (e && e.message ? e.message : "erreur"); }
+}
 async function resetNotifs() {   // supprime l’abonnement de cet appareil, puis permet de le recréer proprement
   try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
     if (sub) { if (CFG.API) await fetch(CFG.API + "/desabonner", { method: "POST", body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe(); } } catch (e) {}
@@ -364,7 +373,7 @@ async function activerNotifs() {
 }
 
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go],[data-nreset],[data-dnow],[data-resync]"); if (!t) return;
+  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go],[data-nreset],[data-dnow],[data-resync],[data-ltest]"); if (!t) return;
   const d = t.dataset, v = id => $(id).value.trim();
   if (d.print !== undefined) return window.print();
   if (d.scan !== undefined) return scanner();
@@ -372,6 +381,7 @@ document.addEventListener("click", ev => {
   if (d.photo !== undefined) return $("pf").click();
   if (d.notif !== undefined) return activerNotifs();
   if (d.nreset !== undefined) return resetNotifs();
+  if (d.ltest !== undefined) return testLocal();
   if (d.resync !== undefined) { S.sync = null; sauver(); assurer().then(afficher); return; }
   if (d.o !== undefined) { $("c" + d.o).classList.toggle("open"); return; }
   if (d.rc !== undefined) { const p = $("rcp-" + d.rc); p.hidden = !p.hidden; return; }

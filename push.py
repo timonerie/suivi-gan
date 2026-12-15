@@ -49,7 +49,7 @@ def envoyer(abonne, message, priv, sujet):
     if not HOTES.match(s["endpoint"]): raise ValueError("hôte non autorisé")
     corps = chiffrer(s["keys"]["p256dh"], s["keys"]["auth"], json.dumps(message, ensure_ascii=False).encode())
     en = {"Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": "86400",
-          "Urgency": "normal", "Topic": "gan" + str(message.get("tag", ""))[-20:].replace("-", ""),
+          "Urgency": "high", "Topic": "gan" + str(message.get("tag", ""))[-20:].replace("-", ""),
           "Authorization": vapid(s["endpoint"], priv, sujet)}
     return appel(s["endpoint"], corps, en, "POST")[0]
 
