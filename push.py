@@ -74,15 +74,17 @@ def main():
         sys.exit(f"ÉCHEC : service injoignable ({e.reason}) : vérifie la variable PUSH_API.")
     except ValueError:
         sys.exit("ÉCHEC : réponse inattendue du service : vérifie la variable PUSH_API.")
-    ok = ko = 0; purge = []
+    ok = ko = 0; purge = []; echecs = {}
+    def noter(a, code):
+        h = re.match(r"https://([^/]+)", a["sub"]["endpoint"]).group(1); echecs[f"{code} ({h})"] = echecs.get(f"{code} ({h})", 0) + 1
     for a in abonnes:
         if test:
             msg = {"title": "Suivi des corrections GAN — test", "body": "Les alertes en arrière-plan fonctionnent ✓", "url": "./", "tag": "test"}
             try: envoyer(a, msg, priv, sujet); ok += 1
             except urllib.error.HTTPError as e:
-                ko += 1
+                ko += 1; noter(a, e.code)
                 if e.code in (404, 410): purge.append(a["id"])
-            except Exception: ko += 1
+            except Exception as e: ko += 1; noter(a, type(e).__name__)
             continue
         cartes = sorted({c for c in a.get("cartes", []) if RE_CARTE.match(str(c))} & touchees)
         if not cartes: continue
@@ -91,13 +93,15 @@ def main():
                "url": "./#" + cartes[0] if len(cartes) == 1 else "./", "tag": f"gan-{gan}"}
         try: envoyer(a, msg, priv, sujet); ok += 1
         except urllib.error.HTTPError as e:
-            ko += 1
+            ko += 1; noter(a, e.code)
             if e.code in (404, 410): purge.append(a["id"])
-        except Exception: ko += 1
+        except Exception as e: ko += 1; noter(a, type(e).__name__)
     if purge: appel(api + "/purger", json.dumps({"ids": purge}).encode(), {"Authorization": "Bearer " + jeton, "Content-Type": "application/json"}, "POST")
-    if test: print(f"TEST : {ok} alerte(s) de test envoyée(s) sur {len(abonnes)} abonné(s), {ko} échec(s), {len(purge)} expiré(s) retiré(s)."); return
+    detail = (" · échecs : " + ", ".join(f"{k} ×{v}" for k, v in echecs.items())) if echecs else ""
+    if not abonnes: print("AUCUN ABONNÉ enregistré dans le service : ouvre l’appli, « Mes cartes », et vérifie la ligne « Abonnement au service d’alertes ».")
+    if test: print(f"TEST : {ok} alerte(s) de test envoyée(s) sur {len(abonnes)} abonné(s), {ko} échec(s), {len(purge)} expiré(s) retiré(s)." + detail); return
     json.dump({"gan": gan}, open("push_etat.json", "w"))
-    print(f"GAN {gan} : {ok} alerte(s) envoyée(s), {ko} échec(s), {len(purge)} abonnement(s) expiré(s) retiré(s).")
+    print(f"GAN {gan} : {ok} alerte(s) envoyée(s), {ko} échec(s), {len(purge)} abonnement(s) expiré(s) retiré(s)." + detail)
 
 
 if __name__ == "__main__":

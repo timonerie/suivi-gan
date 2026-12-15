@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B2545">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-deAMzCMyQbxMq2QICrk4JUcX+6MCxHkwxIk8AJ4SIic='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-bVp9uMSPHTw2rRwBH+nGxQWZVDMHxhx8MRuaCfnPcPE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -250,6 +250,7 @@ function vueCartes() {
   const act = S.notif && "Notification" in window && Notification.permission === "granted";
   h += `</div><div class="card pad"><h2>Notifications &amp; réinitialisation</h2><p class="sub">Tes cartes restent stockées sur cet appareil.${CFG.API ? " Si tu actives les alertes, leurs numéros (sans nom) sont transmis au service d’envoi." : ""}</p>
     <p class="msg ${act ? "ok" : ""}">${act ? "Notifications actives ✓ " + (CFG.API ? "(alertes même appli fermée)" : "(à l’ouverture de l’appli)") : "Notifications désactivées."}</p>
+    ${CFG.API && S.notif ? `<p class="msg ${S.sync && S.sync.ok ? "ok" : S.sync ? "ko" : ""}">Abonnement au service d’alertes : ${S.sync ? (S.sync.ok ? "enregistré ✓ (" + new Date(S.sync.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) + ")" : "ÉCHEC : " + esc(S.sync.msg)) : "pas encore vérifié"}</p><button class="btn sec sm" data-resync>Renvoyer mon abonnement</button>` : ""}
     ${act ? "" : `<button class="btn" style="margin-top:10px" data-notif>Activer les notifications</button>`}
     ${"Notification" in window ? `<button class="btn sec" style="margin-top:10px" data-nreset>Réinitialiser les notifications</button>` : ""}
     <button class="btn dg" style="margin-top:10px" data-rst>Effacer mes cartes et mes validations</button></div>`;
@@ -326,14 +327,19 @@ async function scanner() {
 function b64(s) { const p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); }
 async function synchro() {
   if (!S.notif || !CFG.API || !("serviceWorker" in navigator)) return;
-  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (!sub) return;
-    await fetch(CFG.API + "/abonner", { method: "POST", body: JSON.stringify({ sub: sub.toJSON(), cartes: S.cartes.map(c => c.carte) }) }); } catch (e) {}
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (!sub) { S.sync = { ok: false, msg: "aucun abonnement sur cet appareil : touche « Réinitialiser » puis « Activer »" }; sauver(); return; }
+    const r = await fetch(CFG.API + "/abonner", { method: "POST", body: JSON.stringify({ sub: sub.toJSON(), cartes: S.cartes.map(c => c.carte) }) });
+    S.sync = r.ok ? { ok: true, t: Date.now() } : { ok: false, msg: "le service a répondu HTTP " + r.status };
+  } catch (e) { S.sync = { ok: false, msg: "service injoignable ou refusé (souvent : ORIGIN incorrect dans Cloudflare, ou adresse du service fausse dans config.js)" }; }
+  sauver();
 }
 async function assurer() {   // à chaque ouverture : vérifie l’abonnement aux alertes et renvoie la liste de cartes
   if (!S.notif || !CFG.API || !CFG.VAPID || !("Notification" in window) || !("PushManager" in window) || Notification.permission !== "granted") return;
   try { const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CFG.VAPID) });
-    await synchro(); } catch (e) {}
+    await synchro(); } catch (e) { S.sync = { ok: false, msg: "abonnement impossible : " + (e && e.message ? e.message : "erreur") }; sauver(); }
 }
 async function notifLocale() {
   if (!S.notif || !D || !S.cartes.length || !("Notification" in window) || Notification.permission !== "granted" || S.notifGan === D.gan) return;
@@ -353,12 +359,12 @@ async function activerNotifs() {
   if (await Notification.requestPermission() !== "granted") return alert("Notifications bloquées : touche le cadenas à côté de l’adresse (ou l’icône de l’appli > Infos), ouvre Autorisations ou Notifications, puis choisis Autoriser.");
   S.notif = true; S.notifGan = 0; sauver();
   if (CFG.API && CFG.VAPID && "PushManager" in window) { try { const reg = await navigator.serviceWorker.ready;
-    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CFG.VAPID) }); await synchro(); } catch (e) {} }
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CFG.VAPID) }); await synchro(); } catch (e) { S.sync = { ok: false, msg: "abonnement impossible : " + (e && e.message ? e.message : "erreur") }; sauver(); alert("Les alertes en arrière-plan n’ont pas pu être activées : " + S.sync.msg); } }
   afficher(); notifLocale();
 }
 
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go],[data-nreset],[data-dnow]"); if (!t) return;
+  const t = ev.target.closest("[data-o],[data-f],[data-u],[data-p],[data-n],[data-add],[data-del],[data-rc],[data-rcv],[data-notif],[data-rst],[data-scan],[data-photo],[data-fin],[data-print],[data-x],[data-go],[data-nreset],[data-dnow],[data-resync]"); if (!t) return;
   const d = t.dataset, v = id => $(id).value.trim();
   if (d.print !== undefined) return window.print();
   if (d.scan !== undefined) return scanner();
@@ -366,6 +372,7 @@ document.addEventListener("click", ev => {
   if (d.photo !== undefined) return $("pf").click();
   if (d.notif !== undefined) return activerNotifs();
   if (d.nreset !== undefined) return resetNotifs();
+  if (d.resync !== undefined) { S.sync = null; sauver(); assurer().then(afficher); return; }
   if (d.o !== undefined) { $("c" + d.o).classList.toggle("open"); return; }
   if (d.rc !== undefined) { const p = $("rcp-" + d.rc); p.hidden = !p.hidden; return; }
   if (d.p) { const c = (NV || D.gan) + +d.p; if (c <= D.gan && c % 100 >= 1 && c % 100 <= 52 && Math.floor(c / 100) === Math.floor(D.gan / 100)) NV = c === D.gan ? 0 : c; }
